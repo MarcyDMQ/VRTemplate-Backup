@@ -1,0 +1,20 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+/.codex/
+/.vs/
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb
+/Build/*/FileOpenOrder/
+
+# The exact GGUF is backed up as Git LFS parts under Backup/LocalLLM.
+/Plugins/GoldenFruitDialogue/ThirdParty/LocalLLM/models/gemma-3-4b-it-Q4_K_M.gguf
+/Plugins/GoldenFruitDialogue/ThirdParty/LocalLLM/models/gemma-3-4b-it-Q4_K_M.gguf.*.tmp
+
+# UnrealBuildTool stages these three DLLs from the installed UE runtime.
+/Plugins/GoldenFruitDialogue/ThirdParty/LocalLLM/server/msvcp140.dll
+/Plugins/GoldenFruitDialogue/ThirdParty/LocalLLM/server/vcruntime140.dll
+/Plugins/GoldenFruitDialogue/ThirdParty/LocalLLM/server/vcruntime140_1.dll

@@ -1,0 +1,1 @@
+https://github.com/videofeedback/Unreal_Engine_SerialCOM_Plugin/commit/bd3b2ee44cec7016fe64975c2d03ffd7fda20a2d
