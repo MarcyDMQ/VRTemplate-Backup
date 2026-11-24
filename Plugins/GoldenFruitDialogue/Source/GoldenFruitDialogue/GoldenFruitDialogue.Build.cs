@@ -7,7 +7,10 @@ public class GoldenFruitDialogue : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "HTTP" });
-        PrivateDependencyModuleNames.AddRange(new[] { "InputCore", "Json", "Slate", "SlateCore" });
+        PrivateDependencyModuleNames.AddRange(new[]
+        {
+            "InputCore", "Json", "Slate", "SlateCore", "UMG", "EnhancedInput", "HeadMountedDisplay", "XRBase"
+        });
 
         if (Target.Platform == UnrealTargetPlatform.Win64)
         {
