@@ -6,6 +6,10 @@
   "Description": "Local, grammar-constrained dialogue for The Golden Fruit.",
   "Category": "Gameplay",
   "CanContainContent": false,
+  "Plugins": [
+    { "Name": "EnhancedInput", "Enabled": true },
+    { "Name": "XRBase", "Enabled": true }
+  ],
   "Modules": [
     {
       "Name": "GoldenFruitDialogue",

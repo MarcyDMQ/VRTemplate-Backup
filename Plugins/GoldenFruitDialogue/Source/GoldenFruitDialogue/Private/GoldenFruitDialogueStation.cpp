@@ -1,25 +1,43 @@
 #include "GoldenFruitDialogueStation.h"
 
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/InputComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GoldenFruitDialogueComponent.h"
 #include "GoldenFruitLocalModelSubsystem.h"
+#include "GoldenFruitTabletScreen.h"
+#include "HeadMountedDisplayFunctionLibrary.h"
+#include "InputAction.h"
 #include "InputCoreTypes.h"
+#include "InputMappingContext.h"
+#include "InputTriggers.h"
+#include "MotionControllerComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Styling/CoreStyle.h"
 #include "TimerManager.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
-#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
-#include "Widgets/SOverlay.h"
+#include "Widgets/SViewport.h"
+#include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogGoldenFruitTablet, Log, All);
 #define LOCTEXT_NAMESPACE "GoldenFruitDialoguePanel"
 
 class SGoldenFruitDialoguePanel : public SCompoundWidget
@@ -52,171 +70,154 @@ public:
         SelectedStage = Stages[0];
         SelectedAttitude = Attitudes[0];
 
-        const FSlateBrush* Brush = FCoreStyle::Get().GetBrush("WhiteBrush");
-        const FLinearColor PanelColor = FLinearColor(FColor::FromHex(TEXT("1B201FFA")));
-        const FLinearColor Accent = FLinearColor(FColor::FromHex(TEXT("FFD58AFF")));
-        const FLinearColor Muted = FLinearColor(FColor::FromHex(TEXT("BCC5BCFF")));
+        const FLinearColor Ink(FColor::FromHex(TEXT("DEEBE2FF")));
+        const FLinearColor Muted(FColor::FromHex(TEXT("92AAA0FF")));
+        const FLinearColor Accent(FColor::FromHex(TEXT("F3D398FF")));
 
         ChildSlot
         [
-            SNew(SOverlay)
-            + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(28.0f)
+            SNew(SBorder)
+            .BorderImage(&BezelBrush).Padding(FMargin(16, 25, 16, 16))
             [
                 SNew(SBorder)
-                .BorderImage(Brush).BorderBackgroundColor(PanelColor).Padding(FMargin(12, 8))
-                .Visibility_Lambda([this] { return bOpen ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+                .BorderImage(&ScreenBrush).Padding(FMargin(23, 18))
                 [
-                    SNew(STextBlock)
-                    .Text_Lambda([this]
-                    {
-                        return TextFor(LOCTEXT("Prompt", "Tab  与精灵交谈"), LOCTEXT("PromptEnglish", "Tab  Talk to the spirit"));
-                    })
-                    .Font(FCoreStyle::GetDefaultFontStyle("Regular", 13))
-                    .ColorAndOpacity(Accent)
-                ]
-            ]
-            + SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(28.0f)
-            [
-                SNew(SBox).WidthOverride(480)
-                .Visibility_Lambda([this] { return bOpen ? EVisibility::Visible : EVisibility::Collapsed; })
-                [
-                    SNew(SBorder)
-                    .BorderImage(Brush).BorderBackgroundColor(PanelColor).Padding(FMargin(22, 18))
+                    SNew(SVerticalBox)
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)
                     [
-                        SNew(SVerticalBox)
-                        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
-                        [
-                            SNew(SHorizontalBox)
-                            + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-                            [
-                                SNew(STextBlock)
-                                .Text_Lambda([this]
-                                {
-                                    return TextFor(LOCTEXT("Title", "问精灵"), LOCTEXT("TitleEnglish", "Ask the spirit"));
-                                })
-                                .Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
-                                .ColorAndOpacity(Accent)
-                            ]
-                            + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)
-                            [
-                                SNew(SButton)
-                                .Text_Lambda([this]
-                                {
-                                    return TextFor(LOCTEXT("SwitchToEnglish", "English"), LOCTEXT("SwitchToChinese", "中文"));
-                                })
-                                .IsEnabled_Lambda([this] { return !bBusy; })
-                                .OnClicked(this, &SGoldenFruitDialoguePanel::SwitchLanguage)
-                            ]
-                            + SHorizontalBox::Slot().AutoWidth()
-                            [
-                                SNew(SButton)
-                                .Text_Lambda([this]
-                                {
-                                    return TextFor(LOCTEXT("Close", "关闭 · Esc"), LOCTEXT("CloseEnglish", "Close · Esc"));
-                                })
-                                .OnClicked(this, &SGoldenFruitDialoguePanel::Close)
-                            ]
-                        ]
-                        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-                        [
-                            SNew(SHorizontalBox)
-                            + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 10, 0)
-                            [
-                                SNew(SVerticalBox)
-                                + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-                                [
-                                    SNew(STextBlock).ColorAndOpacity(Muted)
-                                    .Text_Lambda([this]
-                                    {
-                                        return TextFor(LOCTEXT("Stage", "关卡阶段"), LOCTEXT("StageEnglish", "Level stage"));
-                                    })
-                                ]
-                                + SVerticalBox::Slot().AutoHeight()
-                                [
-                                    SNew(SComboBox<FChoicePtr>)
-                                    .OptionsSource(&Stages).InitiallySelectedItem(SelectedStage)
-                                    .IsEnabled_Lambda([this] { return !bBusy; })
-                                    .OnGenerateWidget(this, &SGoldenFruitDialoguePanel::MakeOption)
-                                    .OnSelectionChanged_Lambda([this](FChoicePtr Item, ESelectInfo::Type)
-                                    {
-                                        if (Item) { SelectedStage = Item; }
-                                    })
-                                    [ SNew(STextBlock).Text_Lambda([this] { return TextFor(SelectedStage->Chinese, SelectedStage->English); }) ]
-                                ]
-                            ]
-                            + SHorizontalBox::Slot().FillWidth(1)
-                            [
-                                SNew(SVerticalBox)
-                                + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)
-                                [
-                                    SNew(STextBlock).ColorAndOpacity(Muted)
-                                    .Text_Lambda([this]
-                                    {
-                                        return TextFor(LOCTEXT("Attitude", "精灵态度"), LOCTEXT("AttitudeEnglish", "Spirit attitude"));
-                                    })
-                                ]
-                                + SVerticalBox::Slot().AutoHeight()
-                                [
-                                    SNew(SComboBox<FChoicePtr>)
-                                    .OptionsSource(&Attitudes).InitiallySelectedItem(SelectedAttitude)
-                                    .IsEnabled_Lambda([this] { return !bBusy; })
-                                    .OnGenerateWidget(this, &SGoldenFruitDialoguePanel::MakeOption)
-                                    .OnSelectionChanged_Lambda([this](FChoicePtr Item, ESelectInfo::Type)
-                                    {
-                                        if (Item) { SelectedAttitude = Item; }
-                                    })
-                                    [ SNew(STextBlock).Text_Lambda([this] { return TextFor(SelectedAttitude->Chinese, SelectedAttitude->English); }) ]
-                                ]
-                            ]
-                        ]
-                        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-                        [
-                            SNew(SHorizontalBox)
-                            + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
-                            [
-                                SAssignNew(Question, SEditableTextBox)
-                                .HintText_Lambda([this]
-                                {
-                                    return TextFor(LOCTEXT("Question", "输入问题，例如「我怎么过去？」"),
-                                        LOCTEXT("QuestionEnglish", "Ask a question, e.g. How do I get through?"));
-                                })
-                                .MinDesiredWidth(180)
-                                .OnTextCommitted(this, &SGoldenFruitDialoguePanel::OnQuestionCommitted)
-                            ]
-                            + SHorizontalBox::Slot().AutoWidth()
-                            [
-                                SNew(SButton)
-                                .Text_Lambda([this]
-                                {
-                                    return TextFor(LOCTEXT("Submit", "提问"), LOCTEXT("SubmitEnglish", "Ask"));
-                                })
-                                .IsEnabled_Lambda([this] { return CanAsk(); })
-                                .OnClicked(this, &SGoldenFruitDialoguePanel::Submit)
-                            ]
-                        ]
-                        + SVerticalBox::Slot().AutoHeight()
+                        SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
                         [
                             SNew(STextBlock)
-                            .AutoWrapText(true)
-                            .Font(FCoreStyle::GetDefaultFontStyle("Regular", 15))
-                            .Text_Lambda([this] { return Answer; })
-                            .Visibility_Lambda([this] { return Answer.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+                            .Text_Lambda([this]
+                            {
+                                return TextFor(LOCTEXT("TabletTitle", "精灵译文"), LOCTEXT("TabletTitleEnglish", "Spirit translation"));
+                            })
+                            .Font(FCoreStyle::GetDefaultFontStyle("Bold", 20)).ColorAndOpacity(Accent)
                         ]
-                        + SVerticalBox::Slot().AutoHeight()
+                        + SHorizontalBox::Slot().AutoWidth()
                         [
-                            SNew(STextBlock).AutoWrapText(true)
-                            .Text_Lambda([this] { return GetVisibleStatus(); })
-                            .ColorAndOpacity_Lambda([this, Muted]
+                            SNew(SButton)
+                            .Visibility_Lambda([this] { return InputVisibility(); })
+                            .Text_Lambda([this]
                             {
-                                const UGoldenFruitLocalModelSubsystem* Model = GetLocalModel();
-                                const bool bShowError = Model && !Model->IsReady() ? Model->HasFailed() : bError;
-                                return FSlateColor(bShowError ? FLinearColor(FColor::FromHex(TEXT("FFB1A4FF"))) : Muted);
+                                return TextFor(LOCTEXT("SwitchToEnglish", "English"), LOCTEXT("SwitchToChinese", "中文"));
                             })
-                            .Visibility_Lambda([this]
-                            {
-                                return GetVisibleStatus().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible;
-                            })
+                            .IsEnabled_Lambda([this] { return !bBusy; })
+                            .OnClicked(this, &SGoldenFruitDialoguePanel::SwitchLanguage)
                         ]
+                    ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
+                    [
+                        SNew(SHorizontalBox)
+                        .Visibility_Lambda([this] { return InputVisibility(); })
+                        + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 10, 0)
+                        [
+                            SNew(SComboBox<FChoicePtr>)
+                            .OptionsSource(&Stages).InitiallySelectedItem(SelectedStage)
+                            .IsEnabled_Lambda([this] { return !bBusy; })
+                            .OnGenerateWidget(this, &SGoldenFruitDialoguePanel::MakeOption)
+                            .OnSelectionChanged_Lambda([this](FChoicePtr Item, ESelectInfo::Type)
+                            {
+                                if (Item) { SelectedStage = Item; }
+                            })
+                            [
+                                SNew(STextBlock).Text_Lambda([this]
+                                {
+                                    return TextFor(SelectedStage->Chinese, SelectedStage->English);
+                                })
+                            ]
+                        ]
+                        + SHorizontalBox::Slot().FillWidth(1)
+                        [
+                            SNew(SComboBox<FChoicePtr>)
+                            .OptionsSource(&Attitudes).InitiallySelectedItem(SelectedAttitude)
+                            .IsEnabled_Lambda([this] { return !bBusy; })
+                            .OnGenerateWidget(this, &SGoldenFruitDialoguePanel::MakeOption)
+                            .OnSelectionChanged_Lambda([this](FChoicePtr Item, ESelectInfo::Type)
+                            {
+                                if (Item) { SelectedAttitude = Item; }
+                            })
+                            [
+                                SNew(STextBlock).Text_Lambda([this]
+                                {
+                                    return TextFor(SelectedAttitude->Chinese, SelectedAttitude->English);
+                                })
+                            ]
+                        ]
+                    ]
+                    + SVerticalBox::Slot().FillHeight(1).VAlign(VAlign_Center).Padding(0, 0, 0, 12)
+                    [
+                        SNew(STextBlock)
+                        .AutoWrapText(true)
+                        .Text_Lambda([this]
+                        {
+                            return Answer.IsEmpty()
+                                ? TextFor(LOCTEXT("Awaiting", "等待精灵的讯息"), LOCTEXT("AwaitingEnglish", "Waiting for the spirit"))
+                                : Answer;
+                        })
+                        .Font(FCoreStyle::GetDefaultFontStyle("Regular", 22))
+                        .ColorAndOpacity_Lambda([this, Ink, Muted] { return FSlateColor(Answer.IsEmpty() ? Muted : Ink); })
+                    ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
+                    [
+                        SNew(STextBlock)
+                        .AutoWrapText(true)
+                        .Text_Lambda([this] { return GetVisibleStatus(); })
+                        .Font(FCoreStyle::GetDefaultFontStyle("Regular", 15))
+                        .ColorAndOpacity_Lambda([this, Accent]
+                        {
+                            const UGoldenFruitLocalModelSubsystem* Model = GetLocalModel();
+                            const bool bShowError = Model && !Model->IsReady() ? Model->HasFailed() : bError;
+                            return FSlateColor(bShowError ? FLinearColor(FColor::FromHex(TEXT("FFB1A4FF"))) : Accent);
+                        })
+                        .Visibility_Lambda([this]
+                        {
+                            return GetVisibleStatus().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible;
+                        })
+                    ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
+                    [
+                        SNew(SHorizontalBox)
+                        .Visibility_Lambda([this] { return InputVisibility(); })
+                        + SHorizontalBox::Slot().FillWidth(1).Padding(0, 0, 8, 0)
+                        [
+                            SAssignNew(Question, SEditableTextBox)
+                            .HintText_Lambda([this]
+                            {
+                                return TextFor(LOCTEXT("Question", "输入你想说的话……"),
+                                    LOCTEXT("QuestionEnglish", "Type your question…"));
+                            })
+                            .Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
+                            .ClearKeyboardFocusOnCommit(false)
+                            .OnTextChanged(this, &SGoldenFruitDialoguePanel::OnQuestionChanged)
+                            .OnTextCommitted(this, &SGoldenFruitDialoguePanel::OnQuestionCommitted)
+                        ]
+                        + SHorizontalBox::Slot().AutoWidth()
+                        [
+                            SNew(SButton)
+                            .Text_Lambda([this]
+                            {
+                                return TextFor(LOCTEXT("Submit", "发送"), LOCTEXT("SubmitEnglish", "Send"));
+                            })
+                            .IsEnabled_Lambda([this] { return bOpen && CanAsk(); })
+                            .OnClicked(this, &SGoldenFruitDialoguePanel::Submit)
+                        ]
+                    ]
+                    + SVerticalBox::Slot().AutoHeight()
+                    [
+                        SNew(STextBlock).AutoWrapText(true)
+                        .Text_Lambda([this]
+                        {
+                            if (bOpen)
+                            {
+                                return TextFor(LOCTEXT("TypingControls", "Enter 发送   ·   V / 左扳机 返回"),
+                                    LOCTEXT("TypingControlsEnglish", "Enter send   ·   V / left trigger return"));
+                            }
+                            return TextFor(LOCTEXT("TabletControls", "V / 左扳机  输入"),
+                                LOCTEXT("TabletControlsEnglish", "V / left trigger  type"));
+                        })
+                        .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Muted)
                     ]
                 ]
             ]
@@ -225,35 +226,30 @@ public:
 
     void SetOpen(bool bInOpen) { bOpen = bInOpen; }
     TSharedPtr<SWidget> GetQuestionWidget() const { return Question; }
+    void FocusQuestion()
+    {
+        FSlateApplication::Get().SetKeyboardFocus(Question, EFocusCause::SetDirectly);
+        Question->EnableTextInputMethodContext();
+    }
 
     void SetBusy(bool bInBusy)
     {
         bBusy = bInBusy;
         bError = false;
-        Status = bBusy ? TextFor(LOCTEXT("Thinking", "精灵正在想……"),
-            LOCTEXT("ThinkingEnglish", "The spirit is thinking…")) : FText::GetEmpty();
-        if (bBusy) { Answer = FText::GetEmpty(); }
+        Status = FText::GetEmpty();
     }
 
     void SetAnswer(const FString& Reply)
     {
         Answer = FText::FromString(Reply);
+        bError = false;
+        Status = FText::GetEmpty();
     }
 
     void SetError(const FText& Error)
     {
         bError = true;
-        Answer = FText::GetEmpty();
         Status = Error;
-    }
-
-    virtual FReply OnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& KeyEvent) override
-    {
-        if (bOpen && KeyEvent.GetKey() == EKeys::Escape)
-        {
-            return Close();
-        }
-        return SCompoundWidget::OnPreviewKeyDown(Geometry, KeyEvent);
     }
 
 private:
@@ -263,12 +259,18 @@ private:
     FChoicePtr SelectedStage;
     FChoicePtr SelectedAttitude;
     TSharedPtr<SEditableTextBox> Question;
+    FSlateRoundedBoxBrush BezelBrush{FLinearColor(FColor::FromHex(TEXT("303936FF"))), 22.0f,
+        FLinearColor(FColor::FromHex(TEXT("616C64FF"))), 2.0f};
+    FSlateRoundedBoxBrush ScreenBrush{FLinearColor(FColor::FromHex(TEXT("142824FF"))), 10.0f};
     FText Answer;
     FText Status;
+    FString PreviousQuestion;
     EGoldenFruitLanguage Language = EGoldenFruitLanguage::Chinese;
     bool bOpen = false;
     bool bBusy = false;
     bool bError = false;
+
+    EVisibility InputVisibility() const { return bOpen ? EVisibility::Visible : EVisibility::Collapsed; }
 
     const UGoldenFruitLocalModelSubsystem* GetLocalModel() const
     {
@@ -288,6 +290,10 @@ private:
         {
             return Model->GetStatusText(Language == EGoldenFruitLanguage::English);
         }
+        if (bBusy)
+        {
+            return TextFor(LOCTEXT("Translating", "翻译中……"), LOCTEXT("TranslatingEnglish", "Translating…"));
+        }
         return Status;
     }
 
@@ -305,44 +311,102 @@ private:
     {
         Language = Language == EGoldenFruitLanguage::English
             ? EGoldenFruitLanguage::Chinese : EGoldenFruitLanguage::English;
-        Answer = FText::GetEmpty();
-        Status = FText::GetEmpty();
-        return FReply::Handled();
-    }
-
-    FReply Close()
-    {
-        if (AGoldenFruitDialogueStation* Owner = Station.Get())
-        {
-            Owner->SetDialogueOpen(false);
-        }
         return FReply::Handled();
     }
 
     void OnQuestionCommitted(const FText& Text, ETextCommit::Type Commit)
     {
-        if (Commit == ETextCommit::OnEnter && bOpen && CanAsk())
+        if (Commit == ETextCommit::OnEnter && bOpen && CanAsk()) { Submit(); }
+    }
+
+    void OnQuestionChanged(const FText& Text)
+    {
+        const FString Current = Text.ToString();
+        // Windows IMEs can consume the V key before Slate receives KeyDown.
+        const bool bInputMethodToggle = Current.Equals(TEXT("v"), ESearchCase::IgnoreCase) ||
+            (Current.Len() == PreviousQuestion.Len() + 1 && Current.EndsWith(TEXT("v"), ESearchCase::IgnoreCase));
+        if (bOpen && bInputMethodToggle && !FSlateApplication::Get().GetModifierKeys().IsControlDown())
         {
-            Submit();
+            if (AGoldenFruitDialogueStation* Owner = Station.Get())
+            {
+                const FString Draft = PreviousQuestion;
+                Owner->GetWorld()->GetTimerManager().SetTimerForNextTick(
+                    FTimerDelegate::CreateSPLambda(SharedThis(this), [this, Draft]
+                    {
+                        if (AGoldenFruitDialogueStation* StationOwner = Station.Get())
+                        {
+                            StationOwner->SetDialogueOpen(false);
+                        }
+                        // End the IME composition by moving focus before restoring the draft.
+                        Question->SetText(FText::FromString(Draft));
+                    }));
+            }
+            return;
         }
+        PreviousQuestion = Current;
     }
 
     FReply Submit()
     {
-        if (AGoldenFruitDialogueStation* Owner = Station.Get())
+        if (AGoldenFruitDialogueStation* Owner = Station.Get(); Owner && bOpen && CanAsk())
         {
             const EGoldenFruitStage Stage = static_cast<EGoldenFruitStage>(Stages.IndexOfByKey(SelectedStage));
             const EGoldenFruitAttitude Attitude = static_cast<EGoldenFruitAttitude>(Attitudes.IndexOfByKey(SelectedAttitude));
-            Owner->Dialogue->SubmitQuestion(Question->GetText().ToString(), Stage, Attitude, Language);
+            if (Owner->Dialogue->SubmitQuestion(Question->GetText().ToString(), Stage, Attitude, Language))
+            {
+                Question->SetText(FText::GetEmpty());
+            }
         }
         return FReply::Handled();
     }
+};
+
+// The toggle must still work while the editable field owns keyboard focus.
+class FGoldenFruitTabletInputProcessor : public IInputProcessor
+{
+public:
+    explicit FGoldenFruitTabletInputProcessor(AGoldenFruitDialogueStation* InOwner) : Owner(InOwner) {}
+    virtual void Tick(float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
+
+    virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& Event) override
+    {
+        AGoldenFruitDialogueStation* Station = Owner.Get();
+        if (!Station || Event.IsControlDown() || Event.IsAltDown() || Event.IsCommandDown()) { return false; }
+
+        UGameViewportClient* Viewport = Station->GetWorld()->GetGameViewport();
+        const TSharedPtr<SViewport> GameView = Viewport ? Viewport->GetGameViewportWidget() : nullptr;
+        const bool bTabletFocused = Station->Panel &&
+            (Station->Panel->HasAnyUserFocus().IsSet() || Station->Panel->HasFocusedDescendants());
+        const bool bGameFocused = GameView &&
+            (GameView->HasAnyUserFocus().IsSet() || GameView->HasFocusedDescendants());
+        const bool bOwnWindowActive = Station->bDialogueOpen && GameView &&
+            SlateApp.GetActiveTopLevelWindow() == SlateApp.FindWidgetWindow(GameView.ToSharedRef());
+        if (!bTabletFocused && !bGameFocused && !bOwnWindowActive) { return false; }
+
+        if (Event.GetKey() == EKeys::V)
+        {
+            if (!Event.IsRepeat()) { Station->TogglePanel(); }
+            return true;
+        }
+        if (Event.GetKey() == EKeys::Escape && Station->bDialogueOpen)
+        {
+            Station->SetDialogueOpen(false);
+            return true;
+        }
+        return false;
+    }
+
+private:
+    TWeakObjectPtr<AGoldenFruitDialogueStation> Owner;
 };
 
 AGoldenFruitDialogueStation::AGoldenFruitDialogueStation()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
     Dialogue = CreateDefaultSubobject<UGoldenFruitDialogueComponent>(TEXT("Dialogue"));
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
+    PrimaryActorTick.TickGroup = TG_PostUpdateWork;
 }
 
 void AGoldenFruitDialogueStation::BeginPlay()
@@ -358,16 +422,94 @@ void AGoldenFruitDialogueStation::AttachPanel()
 {
     UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
     APlayerController* Controller = GetWorld()->GetFirstPlayerController();
-    if (!Viewport || !Controller || !Controller->IsLocalController())
-    {
-        return;
-    }
+    if (!Viewport || !Controller || !Controller->IsLocalController()) { return; }
 
     Player = Controller;
-    Panel = SNew(SGoldenFruitDialoguePanel).Station(this).Visibility(EVisibility::SelfHitTestInvisible);
-    Viewport->AddViewportWidgetContent(Panel.ToSharedRef(), 20);
+    bUsingVR = UHeadMountedDisplayFunctionLibrary::IsHeadMountedDisplayEnabled();
+    Panel = SNew(SGoldenFruitDialoguePanel).Station(this);
+    Panel->SetBusy(Dialogue->IsBusy());
+
+    // The same physical tablet and world-space screen are used on monitor and headset.
+    TabletMount = NewObject<USceneComponent>(this, TEXT("SpiritTabletMount"));
+    TabletMount->SetupAttachment(GetRootComponent());
+    TabletMount->RegisterComponent();
+
+    TabletBody = NewObject<UStaticMeshComponent>(this, TEXT("SpiritTabletBody"));
+    TabletBody->SetupAttachment(TabletMount);
+    TabletBody->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+    TabletBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    TabletBody->SetCastShadow(false);
+    // Centimetres: 32.8 wide, 23.2 high, 0.9 thick; the screen sits above the front face.
+    TabletBody->SetRelativeScale3D(FVector(0.009, 0.328, 0.232));
+    TabletBody->RegisterComponent();
+    if (UMaterialInstanceDynamic* BodyMaterial = TabletBody->CreateAndSetMaterialInstanceDynamic(0))
+    {
+        BodyMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.055f, 0.065f, 0.07f));
+    }
+
+    UGoldenFruitTabletScreen* Screen = NewObject<UGoldenFruitTabletScreen>(this, TEXT("SpiritTabletScreen"));
+    TabletScreen = Screen;
+    Screen->SetupAttachment(TabletMount);
+    Screen->SetWidgetSpace(EWidgetSpace::World);
+    Screen->SetDrawSize(FVector2D(960, 640));
+    Screen->SetRelativeScale3D(FVector(0.032));
+    Screen->SetRelativeLocation(FVector(0.51, 0, 0));
+    Screen->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Screen->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Screen->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+    Screen->SetCastShadow(false);
+    Screen->SetTwoSided(false);
+    Screen->SetWindowFocusable(true);
+    Screen->SetTickWhenOffscreen(true);
+    Screen->SetOwnerPlayer(Controller->GetLocalPlayer());
+    Screen->ConfigureHardwareInput(!bUsingVR);
+    Screen->RegisterComponent();
+    Screen->SetSlateWidget(SNew(SDPIScaler).DPIScale(2.0f)[Panel.ToSharedRef()]);
+    // Slate-only WidgetComponents do not assign their native parent automatically.
+    // Share the game window so physical keyboard input and Chinese IME have a valid host.
+    if (TSharedPtr<SWindow> VirtualWindow = Screen->GetVirtualWindow())
+    {
+        const TSharedPtr<SViewport> GameView = Viewport->GetGameViewportWidget();
+        VirtualWindow->AssignParentWidget(GameView);
+        const TSharedPtr<SWindow> GameWindow = FSlateApplication::Get().FindWidgetWindow(GameView.ToSharedRef());
+        if (GameWindow && GameWindow->GetNativeWindow() && !VirtualWindow->GetNativeWindow())
+        {
+            VirtualWindow->SetNativeWindow(GameWindow->GetNativeWindow().ToSharedRef());
+        }
+    }
+    SetActorTickEnabled(true);
+    if (APawn* Pawn = Controller->GetPawn()) { AddTickPrerequisiteActor(Pawn); }
+    UpdateTabletPose();
+
+    InputComponent = NewObject<UEnhancedInputComponent>(this, TEXT("SpiritTabletInput"));
+    InputComponent->RegisterComponent();
     EnableInput(Controller);
-    InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AGoldenFruitDialogueStation::TogglePanel);
+    TabletInputAction = NewObject<UInputAction>(this);
+    TabletInputAction->ValueType = EInputActionValueType::Boolean;
+    UInputTriggerPressed* Pressed = NewObject<UInputTriggerPressed>(TabletInputAction);
+    Pressed->ActuationThreshold = 0.6f;
+    TabletInputAction->Triggers.Add(Pressed);
+    TabletInputContext = NewObject<UInputMappingContext>(this);
+    for (const FKey& Key : {
+        EKeys::Gamepad_LeftTriggerAxis, EKeys::OculusTouch_Left_Trigger_Axis,
+        EKeys::Vive_Left_Trigger_Axis, EKeys::ValveIndex_Left_Trigger_Axis,
+        EKeys::MixedReality_Left_Trigger_Axis, FKey(TEXT("PICO_Left_Trigger_Axis"))})
+    {
+        if (Key.IsValid()) { TabletInputContext->MapKey(TabletInputAction, Key); }
+    }
+    CastChecked<UEnhancedInputComponent>(InputComponent)->BindAction(
+        TabletInputAction, ETriggerEvent::Triggered, this, &AGoldenFruitDialogueStation::TogglePanel);
+    if (ULocalPlayer* LocalPlayer = Controller->GetLocalPlayer())
+    {
+        if (UEnhancedInputLocalPlayerSubsystem* Input = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+        {
+            Input->AddMappingContext(TabletInputContext, 100);
+        }
+    }
+    TabletInputProcessor = MakeShared<FGoldenFruitTabletInputProcessor>(this);
+    FSlateApplication::Get().RegisterInputPreProcessor(TabletInputProcessor, 0);
+    UE_LOG(LogGoldenFruitTablet, Display, TEXT("3D tablet ready; screen=World; size=32.8x23.2x0.9cm; mode=%s; V / left trigger toggles typing"),
+        bUsingVR ? TEXT("VR") : TEXT("desktop"));
 }
 
 void AGoldenFruitDialogueStation::TogglePanel()
@@ -378,30 +520,101 @@ void AGoldenFruitDialogueStation::TogglePanel()
 void AGoldenFruitDialogueStation::SetDialogueOpen(bool bOpen)
 {
     APlayerController* Controller = Player.Get();
-    if (!Panel || !Controller || bDialogueOpen == bOpen)
-    {
-        return;
-    }
+    if (!Panel || !Controller || bDialogueOpen == bOpen) { return; }
 
     bDialogueOpen = bOpen;
-    Panel->SetOpen(bOpen);
     Controller->SetIgnoreMoveInput(bOpen);
     Controller->SetIgnoreLookInput(bOpen);
+    if (TabletScreen)
+    {
+        TabletScreen->SetCollisionEnabled(bOpen && !bUsingVR ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+    }
     if (bOpen)
     {
         bPreviousCursor = Controller->bShowMouseCursor;
-        Controller->bShowMouseCursor = true;
+        Controller->bShowMouseCursor = !bUsingVR;
         FInputModeGameAndUI Mode;
-        Mode.SetWidgetToFocus(Panel->GetQuestionWidget())
-            .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock)
-            .SetHideCursorDuringCapture(false);
+        Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock).SetHideCursorDuringCapture(false);
         Controller->SetInputMode(Mode);
+        GetWorld()->GetTimerManager().SetTimerForNextTick(this, &AGoldenFruitDialogueStation::FocusQuestion);
     }
     else
     {
         Controller->bShowMouseCursor = bPreviousCursor;
         Controller->SetInputMode(FInputModeGameOnly());
+        FSlateApplication::Get().SetAllUserFocusToGameViewport(EFocusCause::SetDirectly);
     }
+    // Transfer focus before hiding the editable field, allowing IME to end composition.
+    Panel->SetOpen(bOpen);
+    UE_LOG(LogGoldenFruitTablet, Display, TEXT("Tablet typing=%s; world paused=%s"),
+        bOpen ? TEXT("on") : TEXT("off"), GetWorld()->IsPaused() ? TEXT("yes") : TEXT("no"));
+}
+
+void AGoldenFruitDialogueStation::FocusQuestion()
+{
+    if (bDialogueOpen && Panel)
+    {
+        Panel->FocusQuestion();
+    }
+}
+
+void AGoldenFruitDialogueStation::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    UpdateTabletPose(DeltaSeconds);
+}
+
+void AGoldenFruitDialogueStation::UpdateTabletPose(float DeltaSeconds)
+{
+    APlayerController* Controller = Player.Get();
+    if (!TabletMount || !Controller) { return; }
+
+    FVector ViewLocation;
+    FRotator ViewRotation;
+    Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+    if (bUsingVR)
+    {
+        if (!LeftHand.IsValid())
+        {
+            if (APawn* Pawn = Controller->GetPawn())
+            {
+                TInlineComponentArray<UMotionControllerComponent*> Hands;
+                Pawn->GetComponents(Hands, true);
+                for (UMotionControllerComponent* Hand : Hands)
+                {
+                    if (Hand->GetTrackingMotionSource() == FName(TEXT("Left")) ||
+                        Hand->GetTrackingMotionSource() == FName(TEXT("LeftGrip")))
+                    {
+                        LeftHand = Hand;
+                        break;
+                    }
+                }
+            }
+        }
+        if (UMotionControllerComponent* Hand = LeftHand.Get(); Hand && Hand->IsTracked())
+        {
+            if (TabletMount->GetAttachParent() != Hand)
+            {
+                // Real attachment also participates in the motion controller's late update.
+                TabletMount->AttachToComponent(Hand, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+            }
+            TabletMount->SetRelativeLocationAndRotation(LeftHandTabletOffset, LeftHandTabletRotation);
+            return;
+        }
+    }
+    if (TabletMount->GetAttachParent() != GetRootComponent())
+    {
+        TabletMount->AttachToComponent(GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
+    }
+    const FVector TargetLocation = ViewLocation + ViewRotation.RotateVector(
+        bDialogueOpen ? DesktopTypingOffset : DesktopHoldOffset);
+    const FQuat Facing = (ViewLocation - TargetLocation).Rotation().Quaternion();
+    const FQuat Tilt = bDialogueOpen ? FQuat::Identity : FRotator(-14, 12, -8).Quaternion();
+    const FQuat TargetRotation = Facing * Tilt;
+    const float Alpha = DeltaSeconds > 0.0f ? 1.0f - FMath::Exp(-16.0f * DeltaSeconds) : 1.0f;
+    TabletMount->SetWorldLocationAndRotation(
+        FMath::Lerp(TabletMount->GetComponentLocation(), TargetLocation, Alpha),
+        FQuat::Slerp(TabletMount->GetComponentQuat(), TargetRotation, Alpha));
 }
 
 void AGoldenFruitDialogueStation::ShowReply(const FString& Reply, const FString& Intent)
@@ -422,14 +635,24 @@ void AGoldenFruitDialogueStation::UpdateBusy(bool bBusy)
 void AGoldenFruitDialogueStation::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     SetDialogueOpen(false);
-    if (Panel)
+    if (TabletInputProcessor && FSlateApplication::IsInitialized())
     {
-        if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
-        {
-            Viewport->RemoveViewportWidgetContent(Panel.ToSharedRef());
-        }
-        Panel.Reset();
+        FSlateApplication::Get().UnregisterInputPreProcessor(TabletInputProcessor);
+        TabletInputProcessor.Reset();
     }
+    if (APlayerController* Controller = Player.Get())
+    {
+        DisableInput(Controller);
+        if (ULocalPlayer* LocalPlayer = Controller->GetLocalPlayer())
+        {
+            if (UEnhancedInputLocalPlayerSubsystem* Input = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+            {
+                Input->RemoveMappingContext(TabletInputContext);
+            }
+        }
+    }
+    if (TabletScreen) { TabletScreen->SetSlateWidget(nullptr); }
+    Panel.Reset();
     Super::EndPlay(EndPlayReason);
 }
 

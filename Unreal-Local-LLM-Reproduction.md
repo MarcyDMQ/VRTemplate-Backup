@@ -395,3 +395,17 @@ IncludeAppLocalPrerequisites=True
 | Recipient's machine / 接收方电脑 | 原记录待实测。 A run on the recipient's machine remained pending. |
 
 原包位于原项目的 `Saved/GoldenFruitDelivery/Windows/`，ZIP 为 `Saved/GoldenFruitDelivery/GoldenFruit-Win64.zip`。原日志为 `Saved/Logs/VRTemplate.log` 和打包目录中的 `VRTemplate/Saved/Logs/VRTemplate.log`。The paths refer to the original project. Use the new project's own package, logs and process checks as acceptance evidence.
+
+## 2026-11-20：3D 手持平板 / 3D handheld tablet
+
+原记录中的 Tab 弹窗已由三维平板取代。`AGoldenFruitDialogueStation` 为桌面和 VR 创建同一个有厚度的平板机身和 World 空间屏幕，屏幕以 960×640 渲染 Slate 对话界面。不要再把对话 Widget 加到屏幕视口中。桌面版按摄像机相对位置模拟左手持握，输入时抬到正前方；VR 版附着到 Pawn（含子 Actor）中的 Left / LeftGrip MotionController，随手的位置和旋转移动，并参与控制器 late update。
+
+The original Tab popup has been replaced by a physical tablet mesh and a world-space WidgetComponent in both desktop and VR. The screen renders the existing Slate dialogue at 960×640. Do not add a dialogue overlay to the viewport. Desktop poses simulate holding the tablet at the lower left and raising it for typing; VR attaches it to the pawn's Left / LeftGrip MotionController, including child actors, so position, rotation and late update follow the hand.
+
+`V` / 左扳机切换输入，`Enter` 发送。输入时锁住角色移动和鼠标视角，世界保持运行；退出输入后仍显示最新回复，等待提示为“翻译中……”。物理键盘输入和中文 IME 使用与游戏窗口关联的虚拟 Slate 窗口。桌面鼠标通过专用 `UGoldenFruitTabletScreen` 开启硬件命中检测，VR 不启用此项。尚未加入 VR 虚拟键盘。位置可在 Station 的 `Tablet|Desktop` / `Tablet|VR` 属性中调整。
+
+Press V / left trigger to toggle typing and Enter to send. Typing locks character movement and mouse look without pausing the world; the tablet retains the latest reply after returning to gameplay and shows “Translating…” while waiting. Parent the virtual Slate window to the game viewport and share its native window for physical keyboard / IME focus. `UGoldenFruitTabletScreen` enables hardware mouse hit testing only on desktop. A VR virtual keyboard is not included. Adjust the Station's `Tablet|Desktop` and `Tablet|VR` properties for placement.
+
+继续复用原来的 `/v1/chat/completions`、动态 GBNF grammar 和 UE intent/reply 校验。3D 平板已在编辑器实际完成中文问答，返回 `gate_hint` 并通过校验，重复切换可保留草稿。Editor / Win64 Development 编译通过。头显中的手部偏移、左右眼舒适度、左扳机输入以及重新打包后的运行仍待实测；旧 ZIP 保留原界面。
+
+The chat endpoint, dynamic GBNF grammar and UE intent/reply validation remain unchanged. An actual Editor run displayed a Chinese `gate_hint` reply on the 3D tablet after validation and retained a draft across repeated typing toggles. Editor and Win64 Development builds succeeded. Headset hand offsets, stereo comfort, left-trigger input and a freshly packaged run still need validation; the existing ZIP contains the previous UI.
