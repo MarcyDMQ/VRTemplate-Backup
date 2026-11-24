@@ -9,7 +9,8 @@ public class GoldenFruitDialogue : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "HTTP" });
         PrivateDependencyModuleNames.AddRange(new[]
         {
-            "InputCore", "Json", "Slate", "SlateCore", "UMG", "EnhancedInput", "HeadMountedDisplay", "XRBase"
+            "InputCore", "Json", "Slate", "SlateCore", "UMG", "EnhancedInput", "HeadMountedDisplay", "XRBase",
+            "AudioCapture", "AudioCaptureCore", "AudioMixer"
         });
 
         if (Target.Platform == UnrealTargetPlatform.Win64)
@@ -40,6 +41,17 @@ public class GoldenFruitDialogue : ModuleRules
             StageLocalModelFile(Models + "/gemma-3-4b-it-Q4_K_M.gguf");
             StageLocalModelFile(Models + "/Notice.txt");
             StageLocalModelFile(Models + "/Gemma-Terms-of-Use.txt");
+
+            const string Speech = "ThirdParty/Whisper";
+            StageLocalModelFile(Speech + "/server/whisper-server.exe");
+            StageLocalModelFile(Speech + "/server/LICENSE-whisper.cpp.txt");
+            foreach (string SpeechDll in Directory.EnumerateFiles(Path.Combine(PluginDirectory, Speech, "server"), "*.dll"))
+            {
+                StageLocalModelFile(Speech + "/server/" + Path.GetFileName(SpeechDll));
+            }
+            StageLocalModelFile(Speech + "/models/ggml-small-q5_1.bin");
+            StageLocalModelFile(Speech + "/models/LICENSE-Whisper-model.txt");
+            StageLocalModelFile(Speech + "/manifest.json");
 
             // The child process needs its own app-local VC runtime beside llama-server.exe.
             const string Crt = "Binaries/ThirdParty/AppLocalDependencies/Win64/x64/Microsoft.VC.CRT";

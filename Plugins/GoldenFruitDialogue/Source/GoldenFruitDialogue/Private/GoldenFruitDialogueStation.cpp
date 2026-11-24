@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -16,6 +17,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GoldenFruitDialogueComponent.h"
 #include "GoldenFruitLocalModelSubsystem.h"
+#include "GoldenFruitSpeechSubsystem.h"
 #include "GoldenFruitTabletScreen.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
 #include "InputAction.h"
@@ -26,6 +28,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Styling/CoreStyle.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -146,6 +149,16 @@ public:
                             ]
                         ]
                     ]
+                    + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+                    [
+                        SNew(STextBlock).AutoWrapText(true)
+                        .Text_Lambda([this]
+                        {
+                            return FText::Format(TextFor(LOCTEXT("Heard", "你说：{0}"), LOCTEXT("HeardEnglish", "You said: {0}")), LastTranscript);
+                        })
+                        .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Muted)
+                        .Visibility_Lambda([this] { return LastTranscript.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+                    ]
                     + SVerticalBox::Slot().FillHeight(1).VAlign(VAlign_Center).Padding(0, 0, 0, 12)
                     [
                         SNew(STextBlock)
@@ -211,11 +224,11 @@ public:
                         {
                             if (bOpen)
                             {
-                                return TextFor(LOCTEXT("TypingControls", "Enter 发送   ·   V / 左扳机 返回"),
-                                    LOCTEXT("TypingControlsEnglish", "Enter send   ·   V / left trigger return"));
+                                return TextFor(LOCTEXT("TypingControls", "Enter 发送   ·   V 返回   ·   按住左扳机说话"),
+                                    LOCTEXT("TypingControlsEnglish", "Enter send   ·   V return   ·   Hold LT to speak"));
                             }
-                            return TextFor(LOCTEXT("TabletControls", "V / 左扳机  输入"),
-                                LOCTEXT("TabletControlsEnglish", "V / left trigger  type"));
+                            return TextFor(LOCTEXT("TabletControls", "V 打字   ·   按住 LT / 左扳机说话"),
+                                LOCTEXT("TabletControlsEnglish", "V type   ·   Hold LT / left trigger to speak"));
                         })
                         .Font(FCoreStyle::GetDefaultFontStyle("Regular", 12)).ColorAndOpacity(Muted)
                     ]
@@ -225,6 +238,20 @@ public:
     }
 
     void SetOpen(bool bInOpen) { bOpen = bInOpen; }
+    bool UsesEnglish() const { return Language == EGoldenFruitLanguage::English; }
+    void ClearInputStatus() { bError = false; Status = FText::GetEmpty(); }
+    bool SubmitTranscript(const FString& Text, bool bEnglish)
+    {
+        LastTranscript = FText::FromString(Text);
+        if (AGoldenFruitDialogueStation* Owner = Station.Get())
+        {
+            const EGoldenFruitStage Stage = static_cast<EGoldenFruitStage>(Stages.IndexOfByKey(SelectedStage));
+            const EGoldenFruitAttitude Attitude = static_cast<EGoldenFruitAttitude>(Attitudes.IndexOfByKey(SelectedAttitude));
+            return Owner->Dialogue->SubmitQuestion(Text, Stage, Attitude,
+                bEnglish ? EGoldenFruitLanguage::English : EGoldenFruitLanguage::Chinese);
+        }
+        return false;
+    }
     TSharedPtr<SWidget> GetQuestionWidget() const { return Question; }
     void FocusQuestion()
     {
@@ -263,6 +290,7 @@ private:
         FLinearColor(FColor::FromHex(TEXT("616C64FF"))), 2.0f};
     FSlateRoundedBoxBrush ScreenBrush{FLinearColor(FColor::FromHex(TEXT("142824FF"))), 10.0f};
     FText Answer;
+    FText LastTranscript;
     FText Status;
     FString PreviousQuestion;
     EGoldenFruitLanguage Language = EGoldenFruitLanguage::Chinese;
@@ -281,7 +309,8 @@ private:
     bool CanAsk() const
     {
         const UGoldenFruitLocalModelSubsystem* Model = GetLocalModel();
-        return !bBusy && (!Model || Model->IsReady());
+        const AGoldenFruitDialogueStation* Owner = Station.Get();
+        return !bBusy && (!Model || Model->IsReady()) && (!Owner || !Owner->Speech || !Owner->Speech->IsBusy());
     }
 
     FText GetVisibleStatus() const
@@ -293,6 +322,11 @@ private:
         if (bBusy)
         {
             return TextFor(LOCTEXT("Translating", "翻译中……"), LOCTEXT("TranslatingEnglish", "Translating…"));
+        }
+        if (const AGoldenFruitDialogueStation* Owner = Station.Get(); Owner && Owner->Speech &&
+            (Owner->Speech->IsBusy() || (!bOpen && Owner->Speech->GetState() != EGoldenFruitSpeechState::Ready)))
+        {
+            return Owner->Speech->GetStatusText(UsesEnglish());
         }
         return Status;
     }
@@ -354,6 +388,7 @@ private:
             const EGoldenFruitAttitude Attitude = static_cast<EGoldenFruitAttitude>(Attitudes.IndexOfByKey(SelectedAttitude));
             if (Owner->Dialogue->SubmitQuestion(Question->GetText().ToString(), Stage, Attitude, Language))
             {
+                LastTranscript = FText::GetEmpty();
                 Question->SetText(FText::GetEmpty());
             }
         }
@@ -404,6 +439,12 @@ AGoldenFruitDialogueStation::AGoldenFruitDialogueStation()
 {
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
     Dialogue = CreateDefaultSubobject<UGoldenFruitDialogueComponent>(TEXT("Dialogue"));
+    // OpenXR builds its action sets before BeginPlay, so these must be persistent
+    // assets also registered in Enhanced Input's DefaultMappingContexts.
+    static ConstructorHelpers::FObjectFinder<UInputAction> VoiceAction(TEXT("/Game/GoldenFruit/Input/IA_SpiritVoice.IA_SpiritVoice"));
+    static ConstructorHelpers::FObjectFinder<UInputMappingContext> VoiceContext(TEXT("/Game/GoldenFruit/Input/IMC_SpiritVoice.IMC_SpiritVoice"));
+    TabletInputAction = VoiceAction.Object;
+    TabletInputContext = VoiceContext.Object;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
     PrimaryActorTick.TickGroup = TG_PostUpdateWork;
@@ -415,6 +456,12 @@ void AGoldenFruitDialogueStation::BeginPlay()
     Dialogue->OnReply.AddDynamic(this, &AGoldenFruitDialogueStation::ShowReply);
     Dialogue->OnError.AddDynamic(this, &AGoldenFruitDialogueStation::ShowError);
     Dialogue->OnBusyChanged.AddDynamic(this, &AGoldenFruitDialogueStation::UpdateBusy);
+    Speech = GetGameInstance()->GetSubsystem<UGoldenFruitSpeechSubsystem>();
+    if (Speech)
+    {
+        Speech->OnTranscript.AddDynamic(this, &AGoldenFruitDialogueStation::ReceiveTranscript);
+        Speech->OnError.AddDynamic(this, &AGoldenFruitDialogueStation::ShowError);
+    }
     GetWorld()->GetTimerManager().SetTimerForNextTick(this, &AGoldenFruitDialogueStation::AttachPanel);
 }
 
@@ -484,37 +531,64 @@ void AGoldenFruitDialogueStation::AttachPanel()
     InputComponent = NewObject<UEnhancedInputComponent>(this, TEXT("SpiritTabletInput"));
     InputComponent->RegisterComponent();
     EnableInput(Controller);
-    TabletInputAction = NewObject<UInputAction>(this);
-    TabletInputAction->ValueType = EInputActionValueType::Boolean;
-    UInputTriggerPressed* Pressed = NewObject<UInputTriggerPressed>(TabletInputAction);
-    Pressed->ActuationThreshold = 0.6f;
-    TabletInputAction->Triggers.Add(Pressed);
-    TabletInputContext = NewObject<UInputMappingContext>(this);
-    for (const FKey& Key : {
-        EKeys::Gamepad_LeftTriggerAxis, EKeys::OculusTouch_Left_Trigger_Axis,
-        EKeys::Vive_Left_Trigger_Axis, EKeys::ValveIndex_Left_Trigger_Axis,
-        EKeys::MixedReality_Left_Trigger_Axis, FKey(TEXT("PICO_Left_Trigger_Axis"))})
+    if (!TabletInputAction || !TabletInputContext)
     {
-        if (Key.IsValid()) { TabletInputContext->MapKey(TabletInputAction, Key); }
+        UE_LOG(LogGoldenFruitTablet, Error, TEXT("Spirit voice input assets are missing; V typing remains available"));
     }
-    CastChecked<UEnhancedInputComponent>(InputComponent)->BindAction(
-        TabletInputAction, ETriggerEvent::Triggered, this, &AGoldenFruitDialogueStation::TogglePanel);
-    if (ULocalPlayer* LocalPlayer = Controller->GetLocalPlayer())
+    else
     {
-        if (UEnhancedInputLocalPlayerSubsystem* Input = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+        UEnhancedInputComponent* Enhanced = CastChecked<UEnhancedInputComponent>(InputComponent);
+        Enhanced->BindAction(TabletInputAction, ETriggerEvent::Started, this, &AGoldenFruitDialogueStation::StartVoiceInput);
+        Enhanced->BindAction(TabletInputAction, ETriggerEvent::Completed, this, &AGoldenFruitDialogueStation::StopVoiceInput);
+        Enhanced->BindAction(TabletInputAction, ETriggerEvent::Canceled, this, &AGoldenFruitDialogueStation::CancelVoiceInput);
+        if (ULocalPlayer* LocalPlayer = Controller->GetLocalPlayer())
         {
-            Input->AddMappingContext(TabletInputContext, 100);
+            if (UEnhancedInputLocalPlayerSubsystem* Input = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+            {
+                Input->AddMappingContext(TabletInputContext, 100);
+            }
         }
     }
     TabletInputProcessor = MakeShared<FGoldenFruitTabletInputProcessor>(this);
     FSlateApplication::Get().RegisterInputPreProcessor(TabletInputProcessor, 0);
-    UE_LOG(LogGoldenFruitTablet, Display, TEXT("3D tablet ready; screen=World; size=32.8x23.2x0.9cm; mode=%s; V / left trigger toggles typing"),
+    UE_LOG(LogGoldenFruitTablet, Display, TEXT("3D tablet ready; screen=World; mode=%s; V=typing; hold Xbox/VR LT=Whisper; release=send"),
         bUsingVR ? TEXT("VR") : TEXT("desktop"));
 }
 
 void AGoldenFruitDialogueStation::TogglePanel()
 {
     SetDialogueOpen(!bDialogueOpen);
+}
+
+void AGoldenFruitDialogueStation::StartVoiceInput()
+{
+    if (!Speech || !Panel || Dialogue->IsBusy()) { return; }
+    if (const UGoldenFruitLocalModelSubsystem* Model = Dialogue->GetLocalModel(); Model && !Model->IsReady())
+    {
+        Panel->SetError(Model->GetStatusText(Panel->UsesEnglish()));
+        return;
+    }
+    Panel->ClearInputStatus();
+    Speech->StartRecording(Panel->UsesEnglish());
+}
+
+void AGoldenFruitDialogueStation::StopVoiceInput()
+{
+    if (Speech)
+    {
+        if (FSlateApplication::Get().IsActive()) { Speech->StopRecording(); }
+        else { Speech->CancelRecording(); }
+    }
+}
+
+void AGoldenFruitDialogueStation::CancelVoiceInput()
+{
+    if (Speech) { Speech->CancelRecording(); }
+}
+
+void AGoldenFruitDialogueStation::ReceiveTranscript(const FString& Text, bool bEnglish)
+{
+    if (Panel) { Panel->SubmitTranscript(Text, bEnglish); }
 }
 
 void AGoldenFruitDialogueStation::SetDialogueOpen(bool bOpen)
@@ -635,6 +709,12 @@ void AGoldenFruitDialogueStation::UpdateBusy(bool bBusy)
 void AGoldenFruitDialogueStation::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     SetDialogueOpen(false);
+    if (Speech)
+    {
+        Speech->CancelRecording();
+        Speech->OnTranscript.RemoveDynamic(this, &AGoldenFruitDialogueStation::ReceiveTranscript);
+        Speech->OnError.RemoveDynamic(this, &AGoldenFruitDialogueStation::ShowError);
+    }
     if (TabletInputProcessor && FSlateApplication::IsInitialized())
     {
         FSlateApplication::Get().UnregisterInputPreProcessor(TabletInputProcessor);

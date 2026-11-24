@@ -1,0 +1,9 @@
+{
+  "runtime": "whisper.cpp b5907",
+  "runtime_url": "https://github.com/ggml-org/whisper.cpp/releases/tag/b5907",
+  "model": "ggml-small-q5_1.bin",
+  "model_url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
+  "model_sha256": "AE85E4A935D7A567BD102FE55AFC16BB595BDB618E11B2FC7591BC08120411BB",
+  "recording": "16kHz mono PCM16 WAV; push-to-talk; 20 second limit",
+  "endpoint": "http://127.0.0.1:8081/inference"
+}

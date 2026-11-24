@@ -6,6 +6,7 @@
 class APlayerController;
 class SGoldenFruitDialoguePanel;
 class UGoldenFruitDialogueComponent;
+class UGoldenFruitSpeechSubsystem;
 class IInputProcessor;
 class UInputAction;
 class UInputMappingContext;
@@ -25,6 +26,9 @@ public:
 
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dialogue")
     TObjectPtr<UGoldenFruitDialogueComponent> Dialogue;
+
+    UPROPERTY(Transient, BlueprintReadOnly, Category = "Speech")
+    TObjectPtr<UGoldenFruitSpeechSubsystem> Speech;
 
     UFUNCTION(BlueprintCallable, Category = "Dialogue")
     void SetDialogueOpen(bool bOpen);
@@ -75,6 +79,9 @@ private:
 
     void AttachPanel();
     void TogglePanel();
+    void StartVoiceInput();
+    void StopVoiceInput();
+    void CancelVoiceInput();
     void FocusQuestion();
     void UpdateTabletPose(float DeltaSeconds = 0.0f);
 
@@ -86,4 +93,7 @@ private:
 
     UFUNCTION()
     void UpdateBusy(bool bBusy);
+
+    UFUNCTION()
+    void ReceiveTranscript(const FString& Text, bool bEnglish);
 };
