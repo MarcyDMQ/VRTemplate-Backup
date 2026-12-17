@@ -7,6 +7,7 @@
   "Category": "Gameplay",
   "CanContainContent": false,
   "Plugins": [
+    { "Name": "ProceduralMeshComponent", "Enabled": true },
     { "Name": "AudioCapture", "Enabled": true },
     { "Name": "EnhancedInput", "Enabled": true },
     { "Name": "XRBase", "Enabled": true }

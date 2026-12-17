@@ -6,12 +6,17 @@ public class GoldenFruitDialogue : ModuleRules
     public GoldenFruitDialogue(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-        PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "HTTP" });
+        PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "HTTP", "UMG" });
         PrivateDependencyModuleNames.AddRange(new[]
         {
-            "InputCore", "Json", "Slate", "SlateCore", "UMG", "EnhancedInput", "HeadMountedDisplay", "XRBase",
+            "ApplicationCore", "InputCore", "Json", "Slate", "SlateCore", "ProceduralMeshComponent", "EnhancedInput", "HeadMountedDisplay", "XRBase",
             "AudioCapture", "AudioCaptureCore", "AudioMixer"
         });
+
+        if (Target.bBuildEditor)
+        {
+            PrivateDependencyModuleNames.AddRange(new[] { "UnrealEd", "PropertyEditor" });
+        }
 
         if (Target.Platform == UnrealTargetPlatform.Win64)
         {

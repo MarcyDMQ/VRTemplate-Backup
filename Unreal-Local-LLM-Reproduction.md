@@ -409,3 +409,9 @@ Press V / left trigger to toggle typing and Enter to send. Typing locks characte
 继续复用原来的 `/v1/chat/completions`、动态 GBNF grammar 和 UE intent/reply 校验。3D 平板已在编辑器实际完成中文问答，返回 `gate_hint` 并通过校验，重复切换可保留草稿。Editor / Win64 Development 编译通过。头显中的手部偏移、左右眼舒适度、左扳机输入以及重新打包后的运行仍待实测；旧 ZIP 保留原界面。
 
 The chat endpoint, dynamic GBNF grammar and UE intent/reply validation remain unchanged. An actual Editor run displayed a Chinese `gate_hint` reply on the 3D tablet after validation and retained a draft across repeated typing toggles. Editor and Win64 Development builds succeeded. Headset hand offsets, stereo comfort, left-trigger input and a freshly packaged run still need validation; the existing ZIP contains the previous UI.
+
+## 2026-12-01：键盘输入规则 / Keyboard typing controls
+
+UE 5.9 现改为 `V` 进入打字、`Esc` 退出、`Enter` 发送。输入期间的大小写 v 都作为正常文字处理。已移除 `OnTextChanged` 中把末尾 v 当作退出命令的 IME 兼容逻辑；关闭对话时仍保留草稿。左扳机沿用后续 Whisper 版本的按住录音、松开发送。
+
+In UE 5.9, V now enters typing, Esc exits and Enter sends. Both v and V are ordinary characters while typing. Remove the old text-change IME fallback that treated a trailing v as an exit command, and keep the draft when closing. Left-trigger push-to-talk follows the later Whisper implementation.

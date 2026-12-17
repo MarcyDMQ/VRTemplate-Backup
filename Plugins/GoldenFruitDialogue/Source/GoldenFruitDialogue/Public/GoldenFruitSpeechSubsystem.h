@@ -32,7 +32,7 @@ public:
     FGoldenFruitSpeechError OnError;
 
     UFUNCTION(BlueprintCallable, Category = "Speech")
-    bool StartRecording(bool bEnglish = false);
+    bool StartRecording(bool bEnglish = true);
 
     UFUNCTION(BlueprintCallable, Category = "Speech")
     void StopRecording();
@@ -42,7 +42,7 @@ public:
 
     // Replay a saved recording through the same recognizer for calibration and diagnosis.
     UFUNCTION(BlueprintCallable, Category = "Speech|Diagnostics")
-    bool TranscribeWavFile(const FString& File, bool bEnglish = false);
+    bool TranscribeWavFile(const FString& File, bool bEnglish = true);
 
     UFUNCTION(BlueprintPure, Category = "Speech")
     EGoldenFruitSpeechState GetState() const { return State; }
@@ -64,7 +64,7 @@ private:
     FString RecentOutput;
     double StartTime = 0;
     double NextHealthCheck = 0;
-    bool bRecordingEnglish = false;
+    bool bRecordingEnglish = true;
     bool bShuttingDown = false;
     uint32 Generation = 0;
     FTSTicker::FDelegateHandle TickerHandle;

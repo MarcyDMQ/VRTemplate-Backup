@@ -9,9 +9,9 @@
 1. 使用 UE 5.9 打开本目录的 `VRTemplate.uproject`，在 Golden Fruit 关卡 Play。Gemma 和 Whisper 都由游戏隐藏启动，无需手动打开 cmd。
 2. 首次点击游戏视口以取得输入焦点。等待模型就绪。
 3. **Xbox LT / VR 左扳机：按住说话，松开后识别并自动发送。** 不用先按 V。单次最长 20 秒，超过上限自动提交。
-4. **V：仅进入／退出打字；Enter：发送文字。** V 不开启麦克风。
+4. **V：进入打字；Esc：退出打字；Enter：发送文字。** 输入期间的 v / V 是普通文字，不会退出，也不会开启麦克风。
 5. 平板依次显示“正在聆听”“正在识别语音”“翻译中”和精灵译文，并保留“你说”的识别文字。
-6. 默认中文；切换平板的 English 后使用英语识别与问答。
+6. 默认英语；切换平板的“中文”后使用中文识别与问答，再点 English 切回英语。每次重新 Play 默认恢复英语。
 
 录音使用 **Windows 默认输入设备**，并非自动选择手柄或头显麦克风。用头显时先把它的麦克风设为 Windows 默认输入。没有设备／权限、录音过短、近乎静音或识别失败，会在平板提示；V 打字仍可使用。不要只轻点扳机，要在说话时持续按住。
 
@@ -74,9 +74,9 @@ AE85E4A935D7A567BD102FE55AFC16BB595BDB618E11B2FC7591BC08120411BB
 
 This prototype targets **Unreal Engine 5.9 / Windows Win64**, including PC VR through OpenXR. It adds local speech-to-text in front of the existing Gemma dialogue pipeline. Dynamic GBNF generation and UE `intent` / `reply` validation remain in use; no NPC TTS was added.
 
-**Controls:** hold Xbox LT or the VR left trigger while speaking, then release to recognize and automatically submit. A recording is limited to 20 seconds. **V only toggles typing**, and Enter sends typed text. The world continues running. Click the game viewport first to focus it.
+**Controls:** hold Xbox LT or the VR left trigger while speaking, then release to recognize and automatically submit. A recording is limited to 20 seconds. **V enters typing, Esc returns to gameplay**, and Enter sends typed text. While typing, v / V are ordinary letters and do not close the tablet. The world continues running. Click the game viewport first to focus it.
 
-Audio comes from the **Windows default recording device**. Select the headset microphone as the default Windows input when using VR. The tablet reports loading, recording, recognition, translation and failure states. Chinese is the default; the tablet's English switch selects English recognition and dialogue. Keyboard input remains available when voice input fails.
+Audio comes from the **Windows default recording device**. Select the headset microphone as the default Windows input when using VR. The tablet reports loading, recording, recognition, translation and failure states. English is the default; the tablet's 中文 button selects Chinese recognition and dialogue, and its English button switches back. A new Play session starts in English. Keyboard input remains available when voice input fails.
 
 `UGoldenFruitSpeechSubsystem` starts a hidden, owned CPU `whisper-server.exe` on `127.0.0.1:8081`, asynchronously checks `/health`, captures the microphone with UE AudioCapture, converts to 16 kHz mono PCM16 WAV on a worker thread, and posts multipart audio to `/inference`. The transcript feeds the original `/v1/chat/completions` request and grammar validation. Shutdown stops only the owned service. Port 8080 remains Gemma's endpoint.
 

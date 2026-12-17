@@ -146,7 +146,7 @@ void UGoldenFruitSpeechSubsystem::StartServer()
         Fail(LOCTEXT("Pipe", "无法创建语音服务诊断管道。"), LOCTEXT("PipeEn", "Could not create the speech service pipe."));
         return;
     }
-    const FString Args = TEXT("-m ../models/ggml-small-q5_1.bin --host 127.0.0.1 --port 8081 -t 4 -ng -l zh -nt");
+    const FString Args = TEXT("-m ../models/ggml-small-q5_1.bin --host 127.0.0.1 --port 8081 -t 4 -ng -l en -nt");
     Server = FPlatformProcess::CreateProc(*Executable, *Args, true, true, true, &ServerPid, 0, *Directory, ChildOutput);
     FPlatformProcess::ClosePipe(nullptr, ChildOutput);
     if (!Server.IsValid())
